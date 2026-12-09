@@ -66,15 +66,57 @@ download_resources() {
   log "HORIZON" "Game files imported into $HORIZON_RESOURCES_LOCAL."
 }
 
+# The Horizon release in the image, written by build/fetch-horizon.sh.
+horizon_release() {
+  cat /opt/horizon/HORIZON_RELEASE 2>/dev/null || echo "the one in this image"
+}
+
+# Game files are tied to the release that prepared them: a newer Horizon refuses older ones and its game
+# crashes in a loop ("re-run horizon-prepare"). `horizon-prepare --check` says so without running Java.
+# The sounds are left out of the check: only the game client plays them, the server runs without them.
+resources_are_current() {
+  local dir="$1" gaps errors status=0
+  errors="$(mktemp)"
+  gaps="$(as_server_user horizon-prepare --check --root /opt/horizon --output "$dir" 2>"$errors")" || status=$?
+
+  if [ "$status" -eq 0 ]; then
+    rm -f "$errors"
+    return 0
+  fi
+
+  # No gap listed: horizon-prepare could not check at all. Let Horizon itself decide.
+  if [ -z "$gaps" ]; then
+    log "HORIZON" "WARNING: could not check the game files in $dir: $(tail -n 1 "$errors")"
+    rm -f "$errors"
+    return 0
+  fi
+  rm -f "$errors"
+
+  gaps="$(grep -v 'sounds' <<< "$gaps")"
+  [ -z "$gaps" ] && return 0
+
+  log "HORIZON" "ERROR: the game files in $dir don't fit Horizon $(horizon_release):"
+  while IFS= read -r line; do
+    log "HORIZON" "  $line"
+  done <<< "$gaps"
+  return 1
+}
+
 check_resources() {
   if is_prepared "$HORIZON_RESOURCES_LOCAL"; then
     log "HORIZON" "Using the game files in $HORIZON_RESOURCES_LOCAL."
-    return 0
+    resources_are_current "$HORIZON_RESOURCES_LOCAL" && return 0
+    log "HORIZON" "Prepare them again with Horizon $(horizon_release) (see Updating Horizon in the README)," \
+      "then delete data/resources/ so they are downloaded again from HORIZON_RESOURCES_URL."
+    return 1
   fi
 
   if is_prepared "$HORIZON_RESOURCES_MOUNT"; then
     log "HORIZON" "Using the game files mounted at $HORIZON_RESOURCES_MOUNT."
-    return 0
+    resources_are_current "$HORIZON_RESOURCES_MOUNT" && return 0
+    log "HORIZON" "Prepare them again with Horizon $(horizon_release) (see Updating Horizon in the README)" \
+      "and point HORIZON_RESOURCES_DIR at the new folder."
+    return 1
   fi
 
   # A folder of the user's choice set with `engine.resources` in server.toml: Horizon checks it itself.
@@ -84,8 +126,12 @@ check_resources() {
   fi
 
   if [ -n "$HORIZON_RESOURCES_URL" ]; then
-    download_resources
-    return
+    download_resources || return 1
+    resources_are_current "$HORIZON_RESOURCES_LOCAL" && return 0
+    log "HORIZON" "Prepare them again with Horizon $(horizon_release) (see Updating Horizon in the README)" \
+      "and upload the new archive to HORIZON_RESOURCES_URL."
+    as_server_user rm -rf "$HORIZON_RESOURCES_LOCAL"
+    return 1
   fi
 
   log "HORIZON" "ERROR: no prepared Minecraft 26.3 game files. Mount the folder prepared by the Horizon launcher" \

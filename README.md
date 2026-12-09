@@ -195,7 +195,7 @@ Every `PERIODIC_INTERVAL` minutes, while the server is online:
 
 ### 1. Prepare the game files
 
-Horizon needs files derived from **your own copy of Minecraft 26.3**; they are never downloaded for you nor included in the image. Prepare them once with the Horizon launcher (**Prepare** button) or with `horizon-prepare --prepare --server-jar server.jar` ([Horizon's hosting guide](https://gitlab.com/horizon-rust/horizon/-/blob/main/docs/hosting.md)). The result is a `26.3` folder holding `horizon-resources.json`.
+Horizon needs files derived from **your own copy of Minecraft 26.3**; they are never downloaded for you nor included in the image. Prepare them once with the Horizon launcher (**Prepare** button) or with `horizon-prepare --prepare --server-jar server.jar` ([Horizon's hosting guide](https://gitlab.com/horizon-rust/horizon/-/blob/main/docs/hosting.md)). The result is a `26.3` folder holding `horizon-resources.json`. The files are tied to the Horizon release that prepared them: prepare them with the same release the image is built with (see [Updating Horizon](#updating-horizon)). The sounds are not needed by the server.
 
 Then either:
 
@@ -236,6 +236,30 @@ The `HORIZON_*` server settings are only read on the first start, to write `data
 ### Moving a Java world to Horizon
 
 Both servers use the same vanilla world format, so an existing 26.3 backup repository works as is: use the same `REPO_NAME` and the world is cloned into Horizon on the first start, and its backups continue the same Git history. Run only one of the two servers on a given world at a time, and keep a copy of the world while you try Horizon. Worlds from older versions are upgraded by Horizon when they load, as vanilla does.
+
+### Updating Horizon
+
+`docker compose -f docker-compose.horizon.yml up -d --build` builds the newest Nightly (unless `HORIZON_VERSION` pins one). A newer release may refuse game files prepared by an older one. On every start the container checks them with `horizon-prepare --check` and, if they don't fit, stops before the game starts, with a message such as:
+
+```text
+[HORIZON] ERROR: the game files in /opt/horizon/.local/horizon-client/26.3 don't fit Horizon nightly-2026-12-06-11cd443:
+[HORIZON]   made by output version 4, this preparer makes 5: horizon-prepare --prepare
+```
+
+Prepare them again with the release that message names (also in `/opt/horizon/HORIZON_RELEASE` and the build log):
+
+* **Horizon launcher:** update it to that release and press **Prepare**. On Linux its files are in `~/.local/share/horizon-launcher/versions/<release>/.local/horizon-client/26.3`; point `HORIZON_RESOURCES_DIR` at that folder.
+* **`horizon-prepare` from the image** (needs Java 25 on the host and the 26.3 server jar):
+
+  ```bash
+  docker create --name horizon-files minecraft-backup:horizon
+  docker cp horizon-files:/opt/horizon ./horizon && docker rm horizon-files
+  ./horizon/horizon-prepare --prepare --root ./horizon --server-jar server.jar --output ./horizon-26.3
+  ```
+
+  Then set `HORIZON_RESOURCES_DIR=./horizon-26.3`. If it says your `26.3.json` "is not a 26.3 version file Horizon knows" (launchers rewrite it), save the Mojang file it links to where it says and run it again.
+
+With `HORIZON_RESOURCES_URL`, upload an archive of the new folder and delete `data/resources/`. Keep a copy of the world before switching releases; to stay on one, set `HORIZON_VERSION` to its tag while Horizon still lists it.
 
 ---
 
