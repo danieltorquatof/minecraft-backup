@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# Horizon (https://github.com/horizon-rust/horizon), Minecraft: Java Edition 26.3 rewritten in Rust,
+# Horizon (https://gitlab.com/horizon-rust/horizon), Minecraft: Java Edition 26.3 rewritten in Rust,
 # with the same Git backups as the Java image. Only Linux x86_64 builds are published.
-# Pin a dated nightly (see the releases page) and test a newer one before switching.
-ARG HORIZON_VERSION=nightly-2026-11-04
+# "latest" builds the newest Nightly; a tag (nightly-YYYY-MM-DD-<commit>) pins one, but Horizon only
+# keeps its latest few Nightlies, so a pinned tag stops building once it leaves the releases list.
+ARG HORIZON_VERSION=latest
 
 FROM debian:bookworm-slim AS fetch
 
@@ -13,18 +14,18 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates curl jq openssl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp/horizon
 
-# The release's SHA256SUMS guards against a corrupted or swapped archive.
-RUN base="https://github.com/horizon-rust/horizon/releases/download/${HORIZON_VERSION}" \
-    && curl -fsSLO --retry 3 "$base/horizon-server-linux-x86_64.tar.gz" \
-    && curl -fsSLO --retry 3 "$base/SHA256SUMS" \
-    && grep ' horizon-server-linux-x86_64.tar.gz$' SHA256SUMS | sha256sum -c - \
-    && mkdir /out \
-    && tar -xzf horizon-server-linux-x86_64.tar.gz -C /out --strip-components=1
+# Horizon's signed releases list. ADD fetches it on every build, so a new release (or a changed list)
+# invalidates the cache below and "latest" really is the latest.
+ADD https://dl.playhorizon.dev/dist/releases.json releases.json
+COPY --chmod=755 build/fetch-horizon.sh .
+
+# Checks the list's signature and the archive's SHA-256 and size before unpacking it into /out.
+RUN ./fetch-horizon.sh releases.json "$HORIZON_VERSION" /out
 
 FROM debian:bookworm-slim
 
@@ -33,7 +34,7 @@ ARG HORIZON_VERSION
 LABEL org.opencontainers.image.title="minecraft-backup (Horizon)" \
       org.opencontainers.image.description="Horizon, the Minecraft 26.3 server in Rust, with automatic Git/GitHub world backups" \
       org.opencontainers.image.source="https://github.com/danieltorquatof/minecraft-backup" \
-      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later" \
       org.opencontainers.image.version="${HORIZON_VERSION}"
 
 # git for the backups, gosu to drop to the server user, curl/unzip/xz for HORIZON_RESOURCES_URL.
@@ -48,7 +49,7 @@ RUN apt-get update \
 COPY --from=fetch /out/ /opt/horizon/
 
 # UID/GID: the server user, as in itzg/minecraft-server (bash would otherwise see root's UID).
-# HORIZON_NO_UPDATE_CHECK: a container is updated by rebuilding it with another HORIZON_VERSION.
+# HORIZON_NO_UPDATE_CHECK: a container is updated by rebuilding its image (up -d --build).
 ENV PATH=/opt/horizon:$PATH \
     UID=1000 \
     GID=1000 \

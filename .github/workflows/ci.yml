@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: ShellCheck
-        run: shellcheck -x entrypoint.sh scripts/*.sh utils/*.sh
+        run: shellcheck -x entrypoint.sh build/*.sh scripts/*.sh utils/*.sh
 
       - name: Hadolint (Java)
         uses: hadolint/hadolint-action@v3.5.0
