@@ -2,10 +2,10 @@
 
 *A robust, automated Minecraft backup system powered by Docker and GitHub.*
 
-This repository — **[danieltorquatof/minecraft-backup](https://github.com/danieltorquatof/minecraft-backup)** — provides a fully automated backup workflow for Minecraft Java Edition servers running inside Docker — either the official Java server or [Horizon](https://github.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust.
+This repository — **[danieltorquatof/minecraft-backup](https://github.com/danieltorquatof/minecraft-backup)** — provides a fully automated backup workflow for Minecraft Java Edition servers running inside Docker — either the official Java server or [Horizon](https://gitlab.com/horizon-rust/horizon), the community rewrite of Minecraft 26.3 in Rust.
 It integrates Git versioning, GitHub remote storage, periodic world saves, structured logging, and graceful shutdown procedures.
 
-The Java image is built on top of the official [`itzg/minecraft-server`](https://docker-minecraft-server.readthedocs.io/en/latest/) image (Java 25 by default); the Horizon image runs a pinned Horizon release (see [🦀 Horizon](#-horizon-minecraft-263-in-rust)). Both share the same custom entrypoint, which restores the world at startup, backs it up periodically, and takes a final backup on shutdown.
+The Java image is built on top of the official [`itzg/minecraft-server`](https://docker-minecraft-server.readthedocs.io/en/latest/) image (Java 25 by default); the Horizon image runs the latest Horizon release (see [🦀 Horizon](#-horizon-minecraft-263-in-rust)). Both share the same custom entrypoint, which restores the world at startup, backs it up periodically, and takes a final backup on shutdown.
 
 ---
 
@@ -54,6 +54,8 @@ The Java image is built on top of the official [`itzg/minecraft-server`](https:/
 ├── entrypoint.sh              # Startup → periodic loop → graceful shutdown
 ├── .env.example               # Java settings
 ├── .env.horizon.example       # Horizon settings
+├── build
+│   └── fetch-horizon.sh       # Downloads and verifies a Horizon release (Horizon image build only)
 ├── scripts
 │   ├── autosave.sh            # Periodic backup (can also be run by hand)
 │   ├── healthcheck.sh         # Docker health check of the Horizon image
@@ -187,13 +189,13 @@ Every `PERIODIC_INTERVAL` minutes, while the server is online:
 
 ## 🦀 Horizon (Minecraft 26.3 in Rust)
 
-[Horizon](https://github.com/horizon-rust/horizon) is a community rewrite of Minecraft: Java Edition 26.3 in Rust. Vanilla Java clients can join it, and it reads and writes vanilla worlds. `Dockerfile.horizon` downloads a pinned Horizon release (checked against its `SHA256SUMS`) and runs it with the same Git backups.
+[Horizon](https://gitlab.com/horizon-rust/horizon) is a community rewrite of Minecraft: Java Edition 26.3 in Rust. Vanilla Java clients can join it, and it reads and writes vanilla worlds. `Dockerfile.horizon` downloads a Horizon release from `dl.playhorizon.dev`, as Horizon's own install script does — the signed releases list is checked against Horizon's release key and the archive against the SHA-256 it pins — and runs it with the same Git backups.
 
-> Horizon is young and changes every day. The image pins a dated nightly (`HORIZON_VERSION`); try a newer one on a copy of your world before switching. Only **Linux x86_64** builds are published, so the image doesn't run on ARM (Raspberry Pi, Apple Silicon without emulation).
+> Horizon is young and changes every day. By default the image is built with the newest Nightly, picked again on every `--build`; the build log and `/opt/horizon/HORIZON_RELEASE` say which one. Set `HORIZON_VERSION` to a listed tag to stay on one, but Horizon only keeps its latest few Nightlies, so a pinned tag stops building after a few weeks (an image already built keeps working). Keep a copy of your world before rebuilding. Only **Linux x86_64** builds are published, so the image doesn't run on ARM (Raspberry Pi, Apple Silicon without emulation).
 
 ### 1. Prepare the game files
 
-Horizon needs files derived from **your own copy of Minecraft 26.3**; they are never downloaded for you nor included in the image. Prepare them once with the Horizon launcher (**Prepare** button) or with `horizon-prepare --prepare --server-jar server.jar` ([Horizon's hosting guide](https://github.com/horizon-rust/horizon/blob/main/docs/hosting.md)). The result is a `26.3` folder holding `horizon-resources.json`.
+Horizon needs files derived from **your own copy of Minecraft 26.3**; they are never downloaded for you nor included in the image. Prepare them once with the Horizon launcher (**Prepare** button) or with `horizon-prepare --prepare --server-jar server.jar` ([Horizon's hosting guide](https://gitlab.com/horizon-rust/horizon/-/blob/main/docs/hosting.md)). The result is a `26.3` folder holding `horizon-resources.json`.
 
 Then either:
 
@@ -214,7 +216,7 @@ Fill in the same backup variables as for Java (`GITHUB_USER`, `GITHUB_TOKEN`, `R
 | `HORIZON_EULA`            | —                     | **Required.** `true` accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA).            |
 | `HORIZON_RESOURCES_DIR`   | —                     | Prepared 26.3 folder on the host (this or `HORIZON_RESOURCES_URL` is required).             |
 | `HORIZON_RESOURCES_URL`   | —                     | Archive of the prepared folder, downloaded on the first start.                              |
-| `HORIZON_VERSION`         | `nightly-2026-11-04`  | [Horizon release](https://github.com/horizon-rust/horizon/releases) the image is built with. |
+| `HORIZON_VERSION`         | `latest`              | Horizon release the image is built with: `latest` or a tag from the [releases list](https://dl.playhorizon.dev/dist/releases.json) (e.g. `nightly-2026-12-06-11cd443`). |
 | `HORIZON_ONLINE`          | `true`                | Check accounts with Mojang (first start only).                                              |
 | `HORIZON_WHITELIST`       | `false`               | Turn the whitelist on (first start only).                                                   |
 | `HORIZON_PLAYERS` / `HORIZON_OP` | —              | Whitelisted players (comma-separated) and the operator (first start only).                  |

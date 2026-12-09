@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepares a Horizon server folder before it starts: server.toml, the world name and the game files.
 # Horizon reads Minecraft 26.3 files prepared from the user's own copy of the game; they are never
-# downloaded from Mojang nor shipped in the image (https://github.com/horizon-rust/horizon/blob/main/docs/hosting.md).
+# downloaded from Mojang nor shipped in the image (https://gitlab.com/horizon-rust/horizon/-/blob/main/docs/hosting.md).
 
 # shellcheck source=utils/common.sh
 source /opt/minecraft-backup/utils/common.sh
